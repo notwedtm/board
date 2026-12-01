@@ -110,8 +110,11 @@ export function queryObject(url: URL): Record<string, string | string[]> {
   return out
 }
 
+/** The most a JSON request body may be: far above any the protocol needs, so one request can't hold the server's memory. */
+export const JSON_BODY_MAX = 8 * 1024 * 1024
+
 export async function readJson(request: Request): Promise<unknown> {
-  const text = await request.text()
+  const text = new TextDecoder().decode(await readCapped(request, JSON_BODY_MAX, `request bodies are at most ${JSON_BODY_MAX / 1024 / 1024} MB`))
   if (text.trim() === '') return undefined
   try {
     return JSON.parse(text)
@@ -120,10 +123,13 @@ export async function readJson(request: Request): Promise<unknown> {
   }
 }
 
-const tooLarge = () => new HttpError(413, 'too_large', `attachments are at most ${ATTACHMENT_BYTES_MAX / 1024 / 1024} MB`)
-
 /** The body, refused as soon as it's past `max`: with or without a `content-length`, it never reads more. */
-export async function readCapped(request: Request, max: number): Promise<Uint8Array> {
+export async function readCapped(
+  request: Request,
+  max: number,
+  message = `attachments are at most ${ATTACHMENT_BYTES_MAX / 1024 / 1024} MB`,
+): Promise<Uint8Array> {
+  const tooLarge = () => new HttpError(413, 'too_large', message)
   if (Number(request.headers.get('content-length') ?? 0) > max) throw tooLarge()
   const chunks: Uint8Array[] = []
   let size = 0

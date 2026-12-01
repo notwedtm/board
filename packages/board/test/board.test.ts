@@ -30,6 +30,38 @@ describe('discovery', () => {
   })
 })
 
+describe('request bodies', () => {
+  const post = async (body: BodyInit, headers: Record<string, string> = {}) =>
+    testBoard().fetch(
+      new Request(`${BOARD_URL}/messages`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${await personToken()}`, 'content-type': 'application/json', ...headers },
+        body,
+        duplex: 'half',
+      } as RequestInit),
+    )
+  const tooBig = JSON.stringify({ channel: 'general', text: 'x'.repeat(8 * 1024 * 1024) })
+
+  it('refuses a JSON body over 8 MB by its content-length, unread', async () => {
+    const response = await post(tooBig, { 'content-length': String(new TextEncoder().encode(tooBig).byteLength) })
+    expect(response.status).toBe(413)
+    expect(await response.json()).toMatchObject({ error: { code: 'too_large' } })
+  })
+
+  it('refuses one with no content-length once it passes 8 MB', async () => {
+    const bytes = new TextEncoder().encode(tooBig)
+    const stream = new ReadableStream({
+      start(controller) {
+        for (let at = 0; at < bytes.length; at += 64 * 1024) controller.enqueue(bytes.subarray(at, at + 64 * 1024))
+        controller.close()
+      },
+    })
+    const response = await post(stream)
+    expect(response.status).toBe(413)
+    expect(await response.json()).toMatchObject({ error: { code: 'too_large' } })
+  })
+})
+
 describe('scheduler', () => {
   it("is the scheduler's callback for every server behind the board", async () => {
     const answer = new Response(null, { status: 204 })
