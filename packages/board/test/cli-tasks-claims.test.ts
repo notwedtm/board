@@ -342,6 +342,20 @@ describe('vb tasks run', () => {
     expect((await task(id)).task).toMatchObject({ state: 'completed', result: 'early' })
   }, 60_000)
 
+  it.concurrent('exits 143 and leaves a task the command completed itself when SIGTERM stops it', async () => {
+    const id = await create('settles-early', 'completes itself, then gets stopped')
+    const script =
+      `const { spawnSync } = require('node:child_process');` +
+      ` spawnSync(process.execPath, [${JSON.stringify(CLI)}, 'tasks', 'complete', process.env.BOARD_TASK, 'early'], { stdio: 'inherit' });` +
+      ` console.log('settled'); setTimeout(() => {}, 60_000)`
+    const running = start(['tasks', 'run', id, '--lease', '30s', ...node(script)], asProfile('stopped'))
+    await until(() => running.printed.stdout.includes('settled'), 'the command to settle its task')
+    running.child.kill('SIGTERM')
+    expect(await running.exited).toBe(143)
+    expect(running.printed).toEqual({ stdout: `completed ${id}\nsettled\n`, stderr: '' })
+    expect((await task(id)).task).toMatchObject({ state: 'completed', result: 'early' })
+  }, 60_000)
+
   it('releases the task and exits 130 when Ctrl-C stops it', async () => {
     const id = await create('runs', 'a long build')
     const running = start(['tasks', 'run', id, ...node('console.log("started"); setTimeout(() => {}, 60_000)')])

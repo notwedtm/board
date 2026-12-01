@@ -2760,7 +2760,14 @@ async function tasks(args: string[]): Promise<number> {
       throw new Failed({ class: 'not_found', reason: 'command_not_found', message: `Couldn't run ${command[0]}. ${sentence(ran.why)}`, details: [`Task ${ref(id)} was released.`] })
     }
     if (ran.how === 'interrupted') {
-      await withClaim(claims, id, () => claim.release())
+      // A task the command settled itself before the signal stays as it left it.
+      if (!settled) {
+        try {
+          await withClaim(claims, id, () => claim.release())
+        } catch (error) {
+          if (!(error instanceof BoardError && error.code === 'claim_lost') || !(await settledBy(board, id, claim.epoch))) throw error
+        }
+      }
       await claims.drop(id)
       // 130 for Ctrl-C, 143 for a supervisor's SIGTERM: what the signal would have said had it ended this process.
       return ran.code
