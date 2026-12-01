@@ -1155,6 +1155,12 @@ export async function createServe(context: BoardContext): Promise<Serve> {
   }
 
   async function dispatch(request: Request, injected: Caller | PlatformCaller | null): Promise<Response> {
+    // HEAD is GET without the body, on every route GET answers: what GET would say, headers and all.
+    if (request.method === 'HEAD') {
+      const response = await dispatch(new Request(request, { method: 'GET' }), injected)
+      await response.body?.cancel()
+      return new Response(null, { status: response.status, statusText: response.statusText, headers: response.headers })
+    }
     try {
       const url = new URL(request.url)
       const match = route(request.method, url.pathname)

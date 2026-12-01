@@ -30,6 +30,24 @@ describe('discovery', () => {
   })
 })
 
+describe('HEAD', () => {
+  it('answers discovery as GET does, with no body', async () => {
+    const { fetch } = testBoard()
+    const get = await fetch(new Request(BOARD_URL))
+    const head = await fetch(new Request(BOARD_URL, { method: 'HEAD' }))
+    expect(head.status).toBe(200)
+    expect(head.headers.get('content-type')).toBe(get.headers.get('content-type'))
+    expect(await head.text()).toBe('')
+  })
+
+  it('needs what GET needs on any other route', async () => {
+    const { fetch } = testBoard()
+    const head = await fetch(new Request(`${BOARD_URL}/messages?channel=general`, { method: 'HEAD' }))
+    expect(head.status).toBe(401)
+    expect(await head.text()).toBe('')
+  })
+})
+
 describe('scheduler', () => {
   it("is the scheduler's callback for every server behind the board", async () => {
     const answer = new Response(null, { status: 204 })
